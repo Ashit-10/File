@@ -123,6 +123,7 @@ function createImageCard(filename, blob) {
     const name = document.createElement("span");
     name.className = "image-name";
     name.textContent = filename;
+    name.title = filename;
 
     // Download button
     const downloadButton = document.createElement("a");
