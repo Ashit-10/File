@@ -2,11 +2,8 @@
 // IMAGE GALLERY - COMPLETE FIXED SCRIPT.JS
 // ==========================================
 
-// Configuration
 const ZIP_FOLDER = "img/";
 const ZIP_LIST_FILE = "zips.json";
-
-// Supported image formats
 const IMAGE_EXTENSIONS = /\.(jpg|jpeg|png|gif|webp|bmp|avif)$/i;
 
 const MIME_TYPES = {
@@ -19,20 +16,37 @@ const MIME_TYPES = {
     avif: "image/avif"
 };
 
-// DOM elements
 const gallery = document.getElementById("gallery");
 const status = document.getElementById("status");
 
-// Global variables
+let progressWrap = null;
+let progressBar = null;
+
 let totalImages = 0;
 let totalArchives = 0;
 let loadedArchives = 0;
 let objectURLs = [];
 
+function ensureProgressBar() {
+    if (!status || progressBar) return;
+    progressWrap = document.createElement("div");
+    progressWrap.className = "progress-wrap";
 
-// ==========================================
-// 1. UPDATE STATUS
-// ==========================================
+    progressBar = document.createElement("div");
+    progressBar.className = "progress-bar";
+
+    progressWrap.appendChild(progressBar);
+    status.insertAdjacentElement("afterend", progressWrap);
+}
+
+function setProgress(percent, done = false) {
+    ensureProgressBar();
+    if (!progressBar || !progressWrap) return;
+
+    const clamped = Math.max(0, Math.min(100, percent));
+    progressBar.style.width = `${clamped}%`;
+    progressWrap.classList.toggle("is-done", done);
+}
 
 function updateStatus(message) {
     if (status) {
@@ -40,133 +54,99 @@ function updateStatus(message) {
     }
 }
 
-
-// ==========================================
-// 2. HELPERS: MIME & OBJECT URL CLEANUP
-// ==========================================
-
 function getMimeType(filename) {
     const ext = (filename.split(".").pop() || "").toLowerCase();
     return MIME_TYPES[ext] || "application/octet-stream";
 }
 
 function revokeAllObjectURLs() {
-    objectURLs.forEach(url => {
-        URL.revokeObjectURL(url);
-    });
+    objectURLs.forEach(url => URL.revokeObjectURL(url));
     objectURLs = [];
 }
 
-
-// ==========================================
-// 3. CHECK VALID IMAGE FILES
-// ==========================================
-
 function isValidImage(filename) {
     if (typeof filename !== "string") return false;
-
     const normalized = filename.replace(/\\/g, "/").trim().normalize("NFC");
     const parts = normalized.split("/").filter(Boolean);
     const name = parts[parts.length - 1] || "";
-
     if (!name) return false;
-
-    // Reject macOS AppleDouble (._*), hidden files/folders, and __MACOSX anywhere in path
-    if (parts.some(part =>
-        part === "__MACOSX" ||
-        part.startsWith(".") ||
-        part.startsWith("._")
-    )) {
+    if (parts.some(part => part === "__MACOSX" || part.startsWith(".") || part.startsWith("._"))) {
         return false;
     }
-
     return IMAGE_EXTENSIONS.test(name);
 }
 
+function triggerOriginalDownload(filename, originalBlob) {
+    const url = URL.createObjectURL(originalBlob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
 
-// ==========================================
-// 4. CREATE IMAGE CARD
-// ==========================================
+function createImageCard(filename, originalBlob) {
+    const previewURL = URL.createObjectURL(originalBlob);
+    objectURLs.push(previewURL);
 
-function createImageCard(filename, blob) {
-    const imageURL = URL.createObjectURL(blob);
-    objectURLs.push(imageURL);
-
-    // Main card
     const card = document.createElement("div");
-    card.className = "image-card";
+    card.className = "card";
 
-    // Image preview
     const image = document.createElement("img");
-    image.src = imageURL;
+    image.className = "preview";
+    image.src = previewURL;
     image.alt = filename;
     image.loading = "lazy";
 
-    // Remove broken/corrupt cards (e.g., stray AppleDouble files)
     image.onerror = () => {
-        URL.revokeObjectURL(imageURL);
-        objectURLs = objectURLs.filter(url => url !== imageURL);
+        URL.revokeObjectURL(previewURL);
+        objectURLs = objectURLs.filter(u => u !== previewURL);
         if (card.isConnected) {
             card.remove();
             totalImages = Math.max(0, totalImages - 1);
-            updateStatus(
-                `Loaded ${loadedArchives} of ${totalArchives} ZIP files | ${totalImages} images`
-            );
+            updateStatus(`Loaded ${loadedArchives} of ${totalArchives} ZIP files | ${totalImages} images`);
         }
     };
 
-    // Image footer
-    const footer = document.createElement("div");
-    footer.className = "image-footer";
+    const details = document.createElement("div");
+    details.className = "details";
 
-    // Filename
     const name = document.createElement("span");
-    name.className = "image-name";
+    name.className = "filename";
     name.textContent = filename;
     name.title = filename;
 
-    // Download button
-    const downloadButton = document.createElement("a");
-    downloadButton.href = imageURL;
-    downloadButton.download = filename;
+    const downloadButton = document.createElement("button");
+    downloadButton.type = "button";
+    downloadButton.className = "download";
     downloadButton.textContent = "Download";
-    downloadButton.className = "download-btn";
+    downloadButton.addEventListener("click", () => {
+        triggerOriginalDownload(filename, originalBlob);
+    });
 
-    // Assemble card
-    footer.appendChild(name);
-    footer.appendChild(downloadButton);
+    details.appendChild(name);
+    details.appendChild(downloadButton);
 
     card.appendChild(image);
-    card.appendChild(footer);
-
+    card.appendChild(details);
     gallery.appendChild(card);
 
     totalImages++;
 }
 
-
-// ==========================================
-// 5. SORT IMAGES NATURALLY
-// ==========================================
-
 function sortEntriesNaturally(entries) {
     return entries.sort((a, b) =>
-        a.name.localeCompare(b.name, undefined, {
-            numeric: true,
-            sensitivity: "base"
-        })
+        a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })
     );
 }
 
-
-// ==========================================
-// 6. LOAD IMAGES FROM ZIP
-// ==========================================
-
-async function loadZip(zipFilename) {
+async function loadZip(zipFilename, archiveIndex) {
     try {
         const zipURL = ZIP_FOLDER + encodeURIComponent(zipFilename);
-        updateStatus(`Loading ${zipFilename}...`);
+        updateStatus(`Loading ${zipFilename} (${archiveIndex + 1}/${totalArchives})...`);
+        setProgress(((archiveIndex + 0.15) / Math.max(1, totalArchives)) * 95);
 
         const response = await fetch(zipURL);
         if (!response.ok) {
@@ -179,47 +159,40 @@ async function loadZip(zipFilename) {
         let imageEntries = Object.values(zip.files).filter(
             entry => !entry.dir && isValidImage(entry.name)
         );
-
         imageEntries = sortEntriesNaturally(imageEntries);
 
-        for (const entry of imageEntries) {
+        const entryCount = Math.max(1, imageEntries.length);
+
+        for (let i = 0; i < imageEntries.length; i++) {
+            const entry = imageEntries[i];
             try {
                 const rawBlob = await entry.async("blob");
-                const filename = entry.name
-                    .replace(/\\/g, "/")
-                    .split("/")
-                    .pop()
-                    .trim();
-
-                // Skip empty/tiny AppleDouble or junk payloads
+                const filename = entry.name.replace(/\\/g, "/").split("/").pop().trim();
                 if (!filename || filename.startsWith("._") || rawBlob.size < 64) {
                     continue;
                 }
 
-                const blob = rawBlob.type
+                const originalBlob = rawBlob.type
                     ? rawBlob
                     : new Blob([rawBlob], { type: getMimeType(filename) });
 
-                createImageCard(filename, blob);
+                createImageCard(filename, originalBlob);
+
+                const archiveFraction = (archiveIndex + (i + 1) / entryCount) / Math.max(1, totalArchives);
+                setProgress(archiveFraction * 98);
             } catch (error) {
                 console.error("Image extraction failed:", entry.name, error);
             }
         }
 
         loadedArchives++;
-        updateStatus(
-            `Loaded ${loadedArchives} of ${totalArchives} ZIP files | ${totalImages} images`
-        );
+        updateStatus(`Loaded ${loadedArchives} of ${totalArchives} ZIP files | ${totalImages} images`);
+        setProgress((loadedArchives / Math.max(1, totalArchives)) * 98);
     } catch (error) {
         console.error("ZIP loading error:", zipFilename, error);
         updateStatus(`Error loading ${zipFilename}. Continuing...`);
     }
 }
-
-
-// ==========================================
-// 7. LOAD ALL ZIP FILES
-// ==========================================
 
 async function loadAllZips() {
     try {
@@ -232,6 +205,7 @@ async function loadAllZips() {
         totalImages = 0;
         loadedArchives = 0;
 
+        setProgress(5);
         updateStatus("Loading ZIP list...");
 
         const response = await fetch(`${ZIP_LIST_FILE}?t=${Date.now()}`);
@@ -246,44 +220,27 @@ async function loadAllZips() {
 
         if (!Array.isArray(archives) || archives.length === 0) {
             updateStatus("No ZIP files found.");
+            setProgress(100, true);
             return;
         }
 
         totalArchives = archives.length;
 
-        for (const archive of archives) {
-            const zipFilename = typeof archive === "string"
-                ? archive
-                : archive?.name;
-
+        for (let i = 0; i < archives.length; i++) {
+            const archive = archives[i];
+            const zipFilename = typeof archive === "string" ? archive : archive?.name;
             if (!zipFilename) continue;
-            await loadZip(zipFilename);
+            await loadZip(zipFilename, i);
         }
 
-        updateStatus(
-            `Gallery loaded successfully! ${totalImages} images from ${loadedArchives} ZIP files.`
-        );
-
-        console.log("Gallery loading completed.");
-        console.log("Total ZIP files:", totalArchives);
-        console.log("Loaded ZIP files:", loadedArchives);
-        console.log("Total images:", totalImages);
+        updateStatus(`Gallery loaded successfully! ${totalImages} images from ${loadedArchives} ZIP files.`);
+        setProgress(100, true);
     } catch (error) {
         console.error("Gallery error:", error);
         updateStatus("Unable to load gallery. Please check zips.json and ZIP files.");
+        setProgress(100, true);
     }
 }
 
-
-// ==========================================
-// 8. CLEAN UP OBJECT URLS
-// ==========================================
-
 window.addEventListener("beforeunload", revokeAllObjectURLs);
-
-
-// ==========================================
-// 9. START GALLERY
-// ==========================================
-
 document.addEventListener("DOMContentLoaded", loadAllZips);
