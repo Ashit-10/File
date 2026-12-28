@@ -1,0 +1,134 @@
+* {
+    box-sizing: border-box;
+}
+
+:root {
+    color-scheme: dark;
+    --bg: #101522;
+    --panel: #192235;
+    --text: #f4f7fb;
+    --muted: #aab6c8;
+    --accent: #70a5ff;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+}
+
+header {
+    max-width: 1200px;
+    margin: auto;
+    padding: 35px 20px 20px;
+}
+
+h1 {
+    margin: 0 0 8px;
+    font-size: 32px;
+}
+
+header p {
+    color: var(--muted);
+}
+
+#status {
+    margin-top: 18px;
+    color: var(--accent);
+    font-size: 14px;
+}
+
+main {
+    max-width: 1200px;
+    margin: auto;
+    padding: 15px 20px 50px;
+}
+
+.gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 18px;
+}
+
+.card {
+    overflow: hidden;
+    border: 1px solid #2a3850;
+    border-radius: 14px;
+    background: var(--panel);
+}
+
+.preview {
+    display: block;
+    width: 100%;
+    height: 250px;
+    object-fit: contain;
+    background: #0b101b;
+}
+
+.details {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px;
+}
+
+.filename {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 14px;
+}
+
+.download {
+    flex-shrink: 0;
+    padding: 10px 15px;
+    border-radius: 9px;
+    background: var(--accent);
+    color: #081326;
+    text-decoration: none;
+    font-weight: bold;
+    font-size: 14px;
+}
+
+.download:hover {
+    filter: brightness(1.15);
+}
+
+footer {
+    max-width: 1200px;
+    margin: auto;
+    padding: 0 20px 30px;
+    color: var(--muted);
+    font-size: 13px;
+}
+
+@media (max-width: 600px) {
+
+    .gallery {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .preview {
+        height: 180px;
+    }
+
+    .details {
+        padding: 9px;
+        gap: 6px;
+    }
+
+    .download {
+        padding: 8px 10px;
+        font-size: 12px;
+    }
+
+    .filename {
+        font-size: 11px;
+    }
+
+}
