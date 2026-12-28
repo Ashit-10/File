@@ -1,202 +1,43 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8">
 
-    <title>Image Gallery</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <link rel="stylesheet" href="style.css">
+<title>Image Gallery</title>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-
-    <script src="script.js" defer></script>
-
-    <style>
-        #loading-screen {
-            position: fixed;
-            inset: 0;
-            z-index: 9999;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 24px;
-            background: rgba(13, 19, 32, 0.94);
-            backdrop-filter: blur(8px);
-            transition: opacity 0.25s ease, visibility 0.25s ease;
-        }
-
-        #loading-screen.is-hidden {
-            opacity: 0;
-            visibility: hidden;
-            pointer-events: none;
-        }
-
-        .loading-card {
-            width: 100%;
-            max-width: 360px;
-            padding: 24px;
-            border-radius: 16px;
-            background: #172033;
-            border: 1px solid rgba(255, 255, 255, 0.1);
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
-            text-align: center;
-        }
-
-        .loading-spinner {
-            width: 40px;
-            height: 40px;
-            margin: 0 auto 14px;
-            border: 4px solid rgba(255, 255, 255, 0.15);
-            border-top-color: #6ea8fe;
-            border-radius: 50%;
-            animation: loading-spin 0.85s linear infinite;
-        }
-
-        .loading-title {
-            margin: 0 0 6px;
-            font-size: 18px;
-            font-weight: 600;
-            color: #f8fafc;
-        }
-
-        .loading-detail {
-            margin: 0 0 14px;
-            font-size: 13px;
-            color: #cbd5e1;
-        }
-
-        .loading-bar-track {
-            width: 100%;
-            height: 8px;
-            overflow: hidden;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.12);
-        }
-
-        .loading-bar-fill {
-            width: 0%;
-            height: 100%;
-            border-radius: 999px;
-            background: #6ea8fe;
-            transition: width 0.2s ease;
-        }
-
-        .loading-percent {
-            margin-top: 8px;
-            font-size: 12px;
-            font-weight: 600;
-            color: #93c5fd;
-        }
-
-        @keyframes loading-spin {
-            to { transform: rotate(360deg); }
-        }
-    </style>
+<link rel="stylesheet" href="style.css">
 </head>
-
 <body>
-
-<div id="loading-screen" role="status" aria-live="polite">
-    <div class="loading-card">
-        <div class="loading-spinner" aria-hidden="true"></div>
-        <h2 class="loading-title">Loading Gallery</h2>
-        <p id="loading-detail" class="loading-detail">Preparing archives...</p>
-        <div class="loading-bar-track">
-            <div id="loading-bar-fill" class="loading-bar-fill"></div>
-        </div>
-        <div id="loading-percent" class="loading-percent">0%</div>
-    </div>
-</div>
-
 <header>
-    <h1>Image Gallery</h1>
-    <p>Browse and download original images</p>
-
-    <div id="status">Loading archives...</div>
+    <h2>My Image Gallery</h2>
+    <p>Browse and download images</p>
 </header>
+
+<section class="gallery-info">
+
+    <div>
+        Total Images:
+        <span id="totalImages">0</span>
+    </div>
+
+    <div id="status">
+        Loading images...
+    </div>
+
+</section>
 
 <main>
 
-    <div id="gallery" class="gallery"></div>
+    <div id="gallery"></div>
 
 </main>
 
-<footer>
-    Original images. No resizing or recompression.
-</footer>
+<!-- JSZip Library -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 
-<script>
-    (function () {
-        const screen = document.getElementById("loading-screen");
-        const detail = document.getElementById("loading-detail");
-        const bar = document.getElementById("loading-bar-fill");
-        const percent = document.getElementById("loading-percent");
-        const statusEl = document.getElementById("status");
-        const galleryEl = document.getElementById("gallery");
-
-        if (!screen || !statusEl) return;
-
-        let progress = 5;
-        let hideTimer = null;
-
-        function setProgress(value, text) {
-            progress = Math.max(progress, Math.min(100, value));
-            if (bar) bar.style.width = progress + "%";
-            if (percent) percent.textContent = Math.round(progress) + "%";
-            if (text && detail) detail.textContent = text;
-        }
-
-        function hideScreen() {
-            setProgress(100, "Done");
-            clearTimeout(hideTimer);
-            hideTimer = setTimeout(() => {
-                screen.classList.add("is-hidden");
-            }, 250);
-        }
-
-        function syncFromStatus() {
-            const msg = (statusEl.textContent || "").trim();
-            if (!msg) return;
-
-            if (detail) detail.textContent = msg;
-
-            const archiveMatch = msg.match(/Loaded\s+(\d+)\s+of\s+(\d+)\s+ZIP/i);
-            if (archiveMatch) {
-                const done = Number(archiveMatch[1]);
-                const total = Math.max(1, Number(archiveMatch[2]));
-                setProgress(15 + (done / total) * 80, msg);
-                return;
-            }
-
-            if (/Loading\s+.+\.zip/i.test(msg)) {
-                setProgress(progress + 6, msg);
-                return;
-            }
-
-            if (/Gallery loaded successfully|No ZIP files found|Unable to load gallery/i.test(msg)) {
-                hideScreen();
-            }
-        }
-
-        new MutationObserver(syncFromStatus).observe(statusEl, {
-            childList: true,
-            characterData: true,
-            subtree: true
-        });
-
-        if (galleryEl) {
-            new MutationObserver(() => {
-                if (!screen.classList.contains("is-hidden") && galleryEl.children.length > 0) {
-                    setProgress(progress + 1.5);
-                }
-            }).observe(galleryEl, { childList: true });
-        }
-
-        syncFromStatus();
-        window.addEventListener("load", () => setTimeout(hideScreen, 1500));
-    })();
-</script>
-
+<!-- Gallery JavaScript -->
+<script src="script.js"></script>
 </body>
 </html>
